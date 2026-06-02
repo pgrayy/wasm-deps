@@ -12,8 +12,14 @@ from pathlib import Path
 
 # set to "dev" to download the latest or pick a tag from
 # https://github.com/pgrayy/wasm-deps/releases
+#
+# `WASMTIME_VERSION` is the bare version (e.g. `v46.0.8`) used in artifact
+# filenames. Releases in this fork are tagged `wasmtime-v<version>` so multiple
+# packages can share the repo; the URL path uses the prefixed tag while
+# filenames use the bare version.
 WASMTIME_VERSION = "v46.0.8"
 WASMTIME_REPO = "pgrayy/wasm-deps"
+WASMTIME_TAG = "wasmtime-{}".format(WASMTIME_VERSION)
 
 
 def main(platform, arch):
@@ -47,7 +53,7 @@ def main(platform, arch):
     else:
         raise RuntimeError("unknown platform: " + sys.platform)
 
-    url = 'https://github.com/{}/releases/download/{}/'.format(WASMTIME_REPO, version)
+    url = 'https://github.com/{}/releases/download/{}/'.format(WASMTIME_REPO, WASMTIME_TAG)
     url += filename
     print('Download', url)
     dst = Path('wasmtime') / dirname / libname

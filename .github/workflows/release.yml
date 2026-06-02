@@ -24,8 +24,11 @@ jobs:
 
       - name: Package
         env:
-          VERSION: ${{ github.event.release.tag_name }}
+          # Tag is `wasmtime-v<X.Y.Z>`; strip the prefix to get the bare
+          # version used in artifact filenames.
+          TAG: ${{ github.event.release.tag_name }}
         run: |
+          VERSION="${TAG#wasmtime-}"
           DIR="wasmtime-${VERSION}-aarch64-macos-c-api"
           mkdir -p "${DIR}/lib" "${DIR}/include"
           cp wasmtime/target/release/libwasmtime.dylib "${DIR}/lib/"
