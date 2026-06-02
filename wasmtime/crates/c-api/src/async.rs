@@ -16,6 +16,14 @@ use crate::{
     wasmtime_val_t, wasmtime_val_union,
 };
 
+#[cfg(feature = "wasi")]
+use wasmtime_wasi::runtime::with_ambient_tokio_runtime;
+
+#[cfg(not(feature = "wasi"))]
+fn with_ambient_tokio_runtime<R>(f: impl FnOnce() -> R) -> R {
+    f()
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn wasmtime_config_async_stack_size_set(c: &mut wasm_config_t, size: usize) {
     c.config.async_stack_size(size);
@@ -201,16 +209,24 @@ impl<'a> wasmtime_call_future_t<'a> {
 #[unsafe(no_mangle)]
 pub extern "C" fn wasmtime_call_future_delete(_future: Box<wasmtime_call_future_t>) {}
 
+/// Poll the wasm future with `waker`, ensuring a Tokio runtime is entered
+/// on the calling thread so WASI host code can run.
+fn poll_future(future: &mut wasmtime_call_future_t, waker: &Waker) -> bool {
+    with_ambient_tokio_runtime(|| {
+        match future
+            .underlying
+            .as_mut()
+            .poll(&mut Context::from_waker(waker))
+        {
+            Poll::Ready(()) => true,
+            Poll::Pending => false,
+        }
+    })
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn wasmtime_call_future_poll(future: &mut wasmtime_call_future_t) -> bool {
-    match future
-        .underlying
-        .as_mut()
-        .poll(&mut Context::from_waker(Waker::noop()))
-    {
-        Poll::Ready(()) => true,
-        Poll::Pending => false,
-    }
+    poll_future(future, Waker::noop())
 }
 
 /// A [`Waker`] that writes a single byte to a socket when woken.
@@ -237,14 +253,7 @@ pub extern "C" fn wasmtime_call_future_poll_with_notify(
     socket: i64,
 ) -> bool {
     let waker = Waker::from(std::sync::Arc::new(SocketWaker(socket)));
-    match future
-        .underlying
-        .as_mut()
-        .poll(&mut Context::from_waker(&waker))
-    {
-        Poll::Ready(()) => true,
-        Poll::Pending => false,
-    }
+    poll_future(future, &waker)
 }
 
 fn handle_call_error(
